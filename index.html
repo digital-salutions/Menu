@@ -95,8 +95,8 @@
     border-radius: 18px; box-shadow: 0 6px 14px rgba(0,0,0,0.18);
   }
   .item img {
-    display: block;
-    width: 100% !important; height: auto !important; aspect-ratio: 1 / 1 !important;
+    display: block; margin: 0 auto;
+    width: 128px !important; height: 128px !important;
     object-fit: cover !important; border-radius: 22px !important;
     background: rgba(37,99,235,0.08);
     /* 3D look: tilted, with a raised shadow and glossy top highlight */
@@ -131,7 +131,10 @@
   }
   .bar .wa:disabled { background: #9ca3af; color: #fff; }
   .bar .summary { color: #4b5563; }
-  .bar .summary strong { color: #1f2937; }
+  .bar .summary strong {
+    display: inline-block; margin-top: 2px; padding: 4px 14px; border-radius: 999px;
+    background: #0f172a; color: #facc15; box-shadow: 0 4px 10px rgba(15,23,42,0.35);
+  }
 </style>
 </head>
 <body>
