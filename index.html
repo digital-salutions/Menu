@@ -1,0 +1,348 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Digital Restaurant - Menu</title>
+<meta name="claude:search" content="A mobile restaurant menu page where a diner picks items with ADD buttons, sees the total, and sends the order to the restaurant on WhatsApp with a table number. Shows fast food items such as burgers, pizza, fries and drinks with prices in rupees, styled in warm orange and green.">
+<style>
+  :root { --accent: #b45309; --wa: #25d366; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    background: #fff7ed; color: #1f2937; padding-bottom: 120px;
+  }
+  header { background: var(--accent); color: #fff; padding: 22px 16px 16px; text-align: center; }
+  header h1 { font-size: 26px; letter-spacing: 0.5px; }
+  header p { font-size: 14px; opacity: 0.9; margin-top: 4px; }
+
+  .table-box {
+    display: flex; align-items: center; justify-content: center; gap: 10px;
+    margin: 16px; background: #fff; padding: 12px 14px;
+    border-radius: 12px; box-shadow: 0 1px 3px rgba(0,0,0,0.1); font-size: 16px;
+  }
+  .table-box input {
+    width: 110px; padding: 8px 10px; font-size: 16px;
+    border: 1px solid #d6d3d1; border-radius: 8px; text-align: center;
+  }
+
+  .category {
+    margin: 22px 16px 4px; font-size: 13px; font-weight: 700;
+    text-transform: uppercase; letter-spacing: 1px; color: var(--accent);
+  }
+  .item {
+    display: flex; justify-content: space-between; align-items: center; gap: 12px;
+    background: #fff; margin: 10px 16px; padding: 14px 16px;
+    border-radius: 12px; box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+  }
+  .item.out { opacity: 0.5; }
+  .name { font-size: 18px; font-weight: 600; }
+  .desc { font-size: 13px; color: #6b7280; margin-top: 3px; }
+  .price { font-size: 15px; color: var(--accent); margin-top: 2px; font-weight: 600; }
+  .out-tag { font-size: 13px; color: #b91c1c; margin-top: 2px; font-weight: 600; }
+
+  .add {
+    background: #16a34a; color: #fff; border: none;
+    padding: 10px 22px; border-radius: 8px;
+    font-size: 15px; font-weight: 700; cursor: pointer; white-space: nowrap;
+  }
+  .add:active { transform: scale(0.97); }
+
+  .stepper { display: flex; align-items: center; gap: 10px; }
+  .stepper button {
+    width: 36px; height: 36px; border-radius: 50%; border: none;
+    background: var(--accent); color: #fff; font-size: 20px; font-weight: 700; cursor: pointer;
+  }
+  .stepper span { font-size: 17px; font-weight: 700; min-width: 20px; text-align: center; }
+
+  .status { text-align: center; margin: 40px 16px; font-size: 16px; color: #4b5563; }
+
+  .bar {
+    position: fixed; left: 0; right: 0; bottom: 0;
+    background: #fff; padding: 12px 16px;
+    box-shadow: 0 -2px 8px rgba(0,0,0,0.12);
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  }
+  .bar .summary { font-size: 14px; color: #4b5563; }
+  .bar .summary strong { display: block; font-size: 18px; color: #1f2937; }
+  .wa {
+    background: var(--wa); color: #fff; border: none;
+    padding: 13px 18px; border-radius: 10px;
+    font-size: 15px; font-weight: 700; cursor: pointer;
+  }
+  .wa:disabled { background: #9ca3af; cursor: not-allowed; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1 id="shopName"></h1>
+  <p id="tagline"></p>
+</header>
+
+<div class="table-box">
+  <label for="table">Table No.</label>
+  <input id="table" type="text" inputmode="numeric" placeholder="e.g. 5">
+</div>
+
+<main id="menu"><p class="status">Menu load ho raha hai...</p></main>
+
+<div class="bar">
+  <div class="summary">
+    <span id="count">0 items</span>
+    <strong id="total"></strong>
+  </div>
+  <button class="wa" id="order" disabled>Order on WhatsApp</button>
+</div>
+
+<script>
+  // ============ SETTINGS: har shopkeeper ke liye yahan badlein ============
+  const SETTINGS = {
+    shopName: "Digital Restaurant",
+    tagline: "Scan, pick your items, and order on WhatsApp",
+    whatsappNumber: "919322962470",   // country code ke saath, + ke bina (jaise 919322962470)
+    currency: "₹",                    // ya "$"
+    accentColor: "#b45309",
+    whatsappButtonColor: "#25d366",
+    // Google Sheet ka "Publish to web" CSV link (format: CSV). Abhi placeholder hai,
+    // isliye demo menu dikhega.
+    sheetCsvUrl: "PASTE_PUBLISHED_CSV_URL_HERE"
+  };
+  // =======================================================================
+
+  // Demo menu (sirf tab dikhta hai jab sheet link set nahi hota)
+  const DEMO_MENU = [
+    { name: "Hamburger",   price: 208, available: true,  category: "Fast Food", description: "" },
+    { name: "Chicken legs", price: 341, available: true, category: "Fast Food", description: "" },
+    { name: "French fries", price: 130, available: true, category: "Fast Food", description: "" },
+    { name: "Taco",        price: 208, available: true,  category: "Fast Food", description: "" },
+    { name: "Pizza",       price: 169, available: true,  category: "Fast Food", description: "" },
+    { name: "Hot dog",     price: 133, available: true,  category: "Fast Food", description: "" },
+    { name: "Drinks",      price: 194, available: true,  category: "Beverages", description: "" },
+    { name: "Donut",       price: 191, available: true,  category: "Desserts",  description: "" }
+  ];
+
+  // Apni banayi hui simple food icons (sheet mein image column khali ho to ye use hoti hain)
+  const ICONS = {
+    "Hamburger": '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 80"><rect width="80" height="80" fill="#fde68a"/><ellipse cx="40" cy="28" rx="26" ry="15" fill="#d97706"/><rect x="14" y="35" width="52" height="5" rx="2" fill="#16a34a"/><rect x="14" y="40" width="52" height="6" rx="2" fill="#7c2d12"/><rect x="14" y="46" width="52" height="4" rx="2" fill="#dc2626"/><rect x="14" y="50" width="52" height="7" rx="3" fill="#a16207"/></svg>',
+    "Chicken legs": '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 80"><rect width="80" height="80" fill="#fde68a"/><line x1="44" y1="38" x2="62" y2="20" stroke="#fef3c7" stroke-width="7" stroke-linecap="round"/><circle cx="62" cy="16" r="5" fill="#fef3c7"/><circle cx="67" cy="22" r="5" fill="#fef3c7"/><ellipse cx="34" cy="46" rx="20" ry="15" fill="#b45309"/><ellipse cx="30" cy="42" rx="12" ry="7" fill="#d97706"/></svg>',
+    "French fries": '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 80"><rect width="80" height="80" fill="#fde68a"/><g fill="#facc15"><rect x="24" y="12" width="6" height="34" rx="2"/><rect x="34" y="8" width="6" height="38" rx="2"/><rect x="44" y="12" width="6" height="34" rx="2"/><rect x="54" y="16" width="6" height="30" rx="2"/></g><path d="M18 44 H62 L56 74 H24 Z" fill="#dc2626"/><rect x="18" y="44" width="44" height="6" fill="#b91c1c"/></svg>',
+    "Taco": '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 80"><rect width="80" height="80" fill="#fde68a"/><path d="M8 58 Q40 6 72 58 Z" fill="#facc15"/><path d="M16 50 Q40 26 64 50 Z" fill="#84cc16"/><path d="M24 50 Q40 38 56 50 Z" fill="#92400e"/><circle cx="34" cy="46" r="3" fill="#dc2626"/><circle cx="48" cy="46" r="3" fill="#dc2626"/></svg>',
+    "Pizza": '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 80"><rect width="80" height="80" fill="#fde68a"/><path d="M12 22 L68 22 L40 70 Z" fill="#fbbf24"/><rect x="12" y="18" width="56" height="8" rx="4" fill="#d97706"/><path d="M16 26 L64 26 L40 66 Z" fill="#fde047"/><circle cx="30" cy="36" r="5" fill="#dc2626"/><circle cx="48" cy="36" r="5" fill="#dc2626"/><circle cx="40" cy="52" r="5" fill="#dc2626"/></svg>',
+    "Hot dog": '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 80"><rect width="80" height="80" fill="#fde68a"/><rect x="8" y="38" width="64" height="18" rx="9" fill="#f5c26b"/><rect x="4" y="30" width="72" height="14" rx="7" fill="#b91c1c"/><path d="M14 44 Q40 40 66 44" stroke="#facc15" stroke-width="3" fill="none"/></svg>',
+    "Drinks": '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 80"><rect width="80" height="80" fill="#fde68a"/><rect x="44" y="4" width="4" height="18" fill="#60a5fa"/><rect x="20" y="16" width="40" height="7" rx="3" fill="#374151"/><path d="M24 23 H56 L52 70 H28 Z" fill="#dc2626"/><path d="M26 40 H54 L52 70 H28 Z" fill="#7c2d12" opacity="0.6"/><rect x="28" y="50" width="24" height="6" fill="#ffffff"/></svg>',
+    "Donut": '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 80"><rect width="80" height="80" fill="#fde68a"/><circle cx="40" cy="40" r="24" fill="#f472b6"/><circle cx="40" cy="40" r="9" fill="#fde68a"/><g fill="#ffffff"><rect x="22" y="30" width="5" height="2" rx="1"/><rect x="54" y="28" width="5" height="2" rx="1"/><rect x="30" y="54" width="5" height="2" rx="1"/><rect x="50" y="52" width="5" height="2" rx="1"/></g></svg>'
+  };
+
+  // ---------- setup ----------
+  document.documentElement.style.setProperty("--accent", SETTINGS.accentColor);
+  document.documentElement.style.setProperty("--wa", SETTINGS.whatsappButtonColor);
+  document.title = SETTINGS.shopName + " - Menu";
+  document.getElementById("shopName").textContent = SETTINGS.shopName;
+  document.getElementById("tagline").textContent = SETTINGS.tagline;
+
+  const params = new URLSearchParams(window.location.search);
+  const tableInput = document.getElementById("table");
+  tableInput.value = params.get("table") || "";
+  tableInput.addEventListener("input", updateBar);
+
+  let MENU = [];
+  let cart = {};
+
+  function fmt(p) {
+    return SETTINGS.currency + (Number.isInteger(p) ? p : p.toFixed(2));
+  }
+
+  // Simple CSV parser (quoted fields aur commas inside quotes handle karta hai)
+  function parseCSV(text) {
+    const rows = [];
+    let row = [], field = "", inQuotes = false;
+    for (let i = 0; i < text.length; i++) {
+      const c = text[i];
+      if (inQuotes) {
+        if (c === '"') {
+          if (text[i + 1] === '"') { field += '"'; i++; }
+          else inQuotes = false;
+        } else field += c;
+      } else if (c === '"') inQuotes = true;
+      else if (c === ",") { row.push(field); field = ""; }
+      else if (c === "\n") { row.push(field); rows.push(row); row = []; field = ""; }
+      else if (c !== "\r") field += c;
+    }
+    if (field || row.length) { row.push(field); rows.push(row); }
+    return rows;
+  }
+
+  function toMenu(rows) {
+    const header = rows[0].map(h => h.trim().toLowerCase());
+    const col = {
+      name: header.indexOf("name"),
+      price: header.indexOf("price"),
+      available: header.indexOf("available"),
+      category: header.indexOf("category"),
+      description: header.indexOf("description"),
+      image: header.indexOf("image")
+    };
+    if (col.name < 0 || col.price < 0) throw new Error("missing columns");
+    const get = (r, i) => (i < 0 ? "" : String(r[i] ?? "").trim());
+    return rows.slice(1)
+      .filter(r => get(r, col.name) !== "")
+      .map((r, i) => ({
+        id: "item" + i,
+        name: get(r, col.name),
+        price: Number(get(r, col.price)) || 0,
+        available: col.available < 0 ? true : /^(yes|y|true|1)$/i.test(get(r, col.available)),
+        category: get(r, col.category) || "Menu",
+        description: get(r, col.description),
+        image: get(r, col.image)
+      }));
+  }
+
+  async function loadMenu() {
+    const container = document.getElementById("menu");
+    if (!SETTINGS.sheetCsvUrl || SETTINGS.sheetCsvUrl.startsWith("PASTE_")) {
+      MENU = toMenu([["name","price","available","category","description"]].concat(
+        DEMO_MENU.map(m => [m.name, m.price, m.available ? "yes" : "no", m.category, m.description])
+      ));
+      render();
+      return;
+    }
+    try {
+      const res = await fetch(SETTINGS.sheetCsvUrl + "&t=" + Date.now());
+      if (!res.ok) throw new Error("bad response");
+      MENU = toMenu(parseCSV(await res.text()));
+      render();
+    } catch (e) {
+      container.innerHTML = '<p class="status">Menu abhi load nahi ho paya. Thodi der baad phir try karein.</p>';
+    }
+  }
+
+  function change(id, delta) {
+    cart[id] = (cart[id] || 0) + delta;
+    if (cart[id] <= 0) delete cart[id];
+    render();
+  }
+
+  function render() {
+    const list = document.getElementById("menu");
+    list.innerHTML = "";
+
+    const groups = {}, order = [];
+    MENU.forEach(item => {
+      if (!groups[item.category]) { groups[item.category] = []; order.push(item.category); }
+      groups[item.category].push(item);
+    });
+
+    order.forEach(cat => {
+      const heading = document.createElement("div");
+      heading.className = "category";
+      heading.textContent = cat;
+      list.appendChild(heading);
+
+      groups[cat].forEach(item => {
+        const qty = cart[item.id] || 0;
+
+        const row = document.createElement("div");
+        row.className = "item" + (item.available ? "" : " out");
+
+        const info = document.createElement("div");
+        const name = document.createElement("div");
+        name.className = "name";
+        name.textContent = item.name;
+        info.appendChild(name);
+        if (item.description) {
+          const desc = document.createElement("div");
+          desc.className = "desc";
+          desc.textContent = item.description;
+          info.appendChild(desc);
+        }
+        const price = document.createElement("div");
+        price.className = "price";
+        price.textContent = fmt(item.price);
+        info.appendChild(price);
+        if (!item.available) {
+          const tag = document.createElement("div");
+          tag.className = "out-tag";
+          tag.textContent = "Out of stock";
+          info.appendChild(tag);
+        }
+
+        const control = document.createElement("div");
+        if (!item.available) {
+          // out of stock: koi button nahi
+        } else if (qty === 0) {
+          const add = document.createElement("button");
+          add.className = "add";
+          add.textContent = "ADD";
+          add.onclick = () => change(item.id, 1);
+          control.appendChild(add);
+        } else {
+          control.className = "stepper";
+          const minus = document.createElement("button");
+          minus.textContent = "−";
+          minus.onclick = () => change(item.id, -1);
+          const count = document.createElement("span");
+          count.textContent = qty;
+          const plus = document.createElement("button");
+          plus.textContent = "+";
+          plus.onclick = () => change(item.id, 1);
+          control.append(minus, count, plus);
+        }
+
+        const src = item.image || ICONS[item.name];
+        if (src) {
+          const img = document.createElement("img");
+          img.src = src.startsWith("<svg") ? "data:image/svg+xml;utf8," + encodeURIComponent(src) : src;
+          img.alt = item.name;
+          img.style.cssText = "width:64px;height:64px;object-fit:cover;border-radius:10px;flex-shrink:0";
+          row.append(img);
+        }
+        row.append(info, control);
+        list.appendChild(row);
+      });
+    });
+
+    if (!MENU.length) {
+      list.innerHTML = '<p class="status">Abhi koi item available nahi hai.</p>';
+    }
+    updateBar();
+  }
+
+  function cartLines() {
+    return MENU.filter(m => cart[m.id]);
+  }
+
+  function updateBar() {
+    const lines = cartLines();
+    const itemCount = lines.reduce((s, m) => s + cart[m.id], 0);
+    const total = Math.round(lines.reduce((s, m) => s + m.price * cart[m.id], 0) * 100) / 100;
+    document.getElementById("count").textContent = itemCount + (itemCount === 1 ? " item" : " items");
+    document.getElementById("total").textContent = fmt(total);
+    document.getElementById("order").disabled = itemCount === 0;
+  }
+
+  function orderOnWhatsApp() {
+    const table = tableInput.value.trim();
+    if (!table) {
+      alert("Please enter your table number.");
+      tableInput.focus();
+      return;
+    }
+    const lines = cartLines();
+    const total = Math.round(lines.reduce((s, m) => s + m.price * cart[m.id], 0) * 100) / 100;
+    const message = [
+      "*New order - " + SETTINGS.shopName + "*",
+      "Table: " + table,
+      "",
+      ...lines.map(m => `${cart[m.id]} x ${m.name} = ${fmt(Math.round(m.price * cart[m.id] * 100) / 100)}`),
+      "",
+      "*Total: " + fmt(total) + "*"
+    ].join("\n");
+    window.open("https://wa.me/" + SETTINGS.whatsappNumber + "?text=" + encodeURIComponent(message), "_blank");
+  }
+
+  document.getElementById("order").addEventListener("click", orderOnWhatsApp);
+  loadMenu();
+</script>
+</body>
+</html>
