@@ -79,14 +79,19 @@
   header p { color: #5b3a32; opacity: 1; }
   .table-box { background: rgba(255,255,255,0.75); }
   .category {
-    display: inline-block; margin: 18px 16px 10px; background: #2b2b2b; color: #fff;
+    display: inline-block; margin: 18px 16px 10px; color: #fff;
+    background: linear-gradient(135deg, rgba(253,186,116,0.95), rgba(249,115,22,0.92) 55%, rgba(234,88,12,0.95));
+    -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
+    border: 1px solid rgba(255,255,255,0.7);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,0.7), 0 6px 14px rgba(234,88,12,0.35);
     padding: 8px 18px; border-radius: 999px; font-size: 14px; letter-spacing: 0.5px;
   }
   .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding: 0 16px; }
   .item {
     flex-direction: column; align-items: stretch; justify-content: flex-start;
     margin: 0; padding: 12px; gap: 8px; color: #fff;
-    background: linear-gradient(135deg, rgba(96,165,250,0.72), rgba(30,58,138,0.82));
+    background: linear-gradient(135deg, rgba(125,211,252,0.85) 0%, rgba(37,99,235,0.92) 55%, rgba(29,78,216,0.95) 100%);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,0.7), 0 8px 18px rgba(37,99,235,0.35);
     -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
     border: 1px solid rgba(255,255,255,0.5);
     border-radius: 18px; box-shadow: 0 6px 14px rgba(0,0,0,0.18);
@@ -117,10 +122,10 @@
     color: #2b1b17;
   }
   .bar .wa {
-    background: linear-gradient(135deg, rgba(255,222,209,0.90), rgba(242,155,138,0.75));
+    background: linear-gradient(135deg, rgba(134,239,172,0.95) 0%, rgba(34,197,94,0.95) 55%, rgba(22,163,74,0.95) 100%);
     -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
-    border: 1px solid rgba(255,255,255,0.85); color: #7c2d12;
-    box-shadow: inset 0 1px 0 rgba(255,255,255,0.8), 0 4px 10px rgba(242,155,138,0.35);
+    border: 1px solid rgba(255,255,255,0.85); color: #fff;
+    box-shadow: inset 0 1px 0 rgba(255,255,255,0.8), 0 6px 14px rgba(22,163,74,0.40);
   }
   .bar .wa:disabled { background: #9ca3af; color: #fff; }
   .bar .summary { color: #4b5563; }
