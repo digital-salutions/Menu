@@ -71,6 +71,44 @@
     font-size: 15px; font-weight: 700; cursor: pointer;
   }
   .wa:disabled { background: #9ca3af; cursor: not-allowed; }
+
+  /* ---- New look: peach background, dark 2-column cards, red price tags ---- */
+  body { background: linear-gradient(180deg, #f9b9a8 0%, #f29b8a 100%); color: #2b1b17; }
+  header { background: transparent; color: #2b1b17; padding: 26px 16px 8px; }
+  header h1 { font-size: 30px; font-weight: 800; color: #2b1b17; }
+  header p { color: #5b3a32; opacity: 1; }
+  .table-box { background: rgba(255,255,255,0.75); }
+  .category {
+    display: inline-block; margin: 18px 16px 10px; background: #2b2b2b; color: #fff;
+    padding: 8px 18px; border-radius: 999px; font-size: 14px; letter-spacing: 0.5px;
+  }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding: 0 16px; }
+  .item {
+    flex-direction: column; align-items: stretch; justify-content: flex-start;
+    margin: 0; padding: 12px; gap: 8px; background: #2b2b2b; color: #fff;
+    border-radius: 18px; box-shadow: 0 6px 14px rgba(0,0,0,0.18);
+  }
+  .item img {
+    width: 100% !important; height: 96px !important; object-fit: contain !important;
+    background: rgba(255,255,255,0.08); border-radius: 14px !important;
+  }
+  .item .name { font-size: 16px; font-weight: 700; color: #fff; }
+  .item .desc { color: #cbd5e1; }
+  .item .price {
+    display: inline-block; align-self: flex-start; background: #e11d48; color: #fff;
+    padding: 4px 12px; border-radius: 999px; font-weight: 700; font-size: 14px; margin-top: 0;
+  }
+  .item .out-tag { color: #fca5a5; }
+  .item.out { opacity: 0.55; }
+  .item .add {
+    width: 100%; background: #fff; color: #2b2b2b; border-radius: 10px; padding: 9px; font-size: 14px;
+  }
+  .item .stepper { width: 100%; justify-content: space-between; }
+  .item .stepper button { background: #fff; color: #2b2b2b; width: 32px; height: 32px; }
+  .item .stepper span { color: #fff; }
+  .bar { background: #2b2b2b; color: #fff; }
+  .bar .summary { color: #e5e7eb; }
+  .bar .summary strong { color: #fff; }
 </style>
 </head>
 <body>
@@ -215,13 +253,24 @@
       render();
       return;
     }
+    // Pehle last saved menu turant dikhao (fast open), phir background mein latest sheet data lao
+    const CACHE_KEY = "menuCsv:" + SETTINGS.sheetCsvUrl;
+    try {
+      const cached = localStorage.getItem(CACHE_KEY);
+      if (cached) { MENU = toMenu(parseCSV(cached)); render(); }
+    } catch (e) { /* localStorage band ho to ignore */ }
+
     try {
       const res = await fetch(SETTINGS.sheetCsvUrl + "&t=" + Date.now());
       if (!res.ok) throw new Error("bad response");
-      MENU = toMenu(parseCSV(await res.text()));
+      const text = await res.text();
+      MENU = toMenu(parseCSV(text));
+      try { localStorage.setItem(CACHE_KEY, text); } catch (e) {}
       render();
     } catch (e) {
-      container.innerHTML = '<p class="status">Menu abhi load nahi ho paya. Thodi der baad phir try karein.</p>';
+      if (!MENU.length) {
+        container.innerHTML = '<p class="status">Menu abhi load nahi ho paya. Thodi der baad phir try karein.</p>';
+      }
     }
   }
 
@@ -246,6 +295,9 @@
       heading.className = "category";
       heading.textContent = cat;
       list.appendChild(heading);
+      const grid = document.createElement("div");
+      grid.className = "grid";
+      list.appendChild(grid);
 
       groups[cat].forEach(item => {
         const qty = cart[item.id] || 0;
@@ -306,7 +358,7 @@
           row.append(img);
         }
         row.append(info, control);
-        list.appendChild(row);
+        grid.appendChild(row);
       });
     });
 
