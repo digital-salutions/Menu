@@ -34,13 +34,13 @@
 <body>
 
 <header>
-  <h1>Orders Dashboard</h1>
-  <button id="sound">🔊 Sound ON karein</button>
+  <h1>Orders Dashboard · ryz</h1>
+  <button id="sound">🔊 Turn Sound ON</button>
 </header>
 
 <div class="stats">
-  <div class="stat">Aaj ke orders<b id="count">0</b></div>
-  <div class="stat">Aaj ki kamai<b id="sum">₹0</b></div>
+  <div class="stat">Today's orders<b id="count">0</b></div>
+  <div class="stat">Today's sales<b id="sum">₹0</b></div>
   <div class="stat">Status<b id="status" style="font-size:15px">Loading...</b></div>
 </div>
 
@@ -49,12 +49,26 @@
 <script>
   // ===== SETTINGS =====
   // Orders sheet ka "Publish to web" CSV link (Orders tab, format CSV)
-  const ORDERS_CSV_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vTcCKTSDl2_gedASVN30KqcW9JCyk4o5ZdxaYhvaUb-Nno_zmAl08yNJCwtWEk1qCu8mwQ7W7gITLPx/pub?output=csv";
+  const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbyxbUR2ac3g_lYda3VoHJEqn3LXQzagJKRRv3Oy2U28HOPAAht9CIh0gM0GDQQTeRog/exec";
   const POLL_MS = 8000; // har 8 second mein naye orders check karta hai
   // ====================
 
   let seen = null;     // pehle se dikhe orders ki keys
   let soundOn = false;
+
+  // Indian English voice dhoondhta hai (phone mein jo available ho)
+  let voice = null;
+  function pickVoice() {
+    const v = speechSynthesis.getVoices();
+    voice = v.find(x => x.lang === "en-IN")
+         || v.find(x => /india/i.test(x.name))
+         || v.find(x => x.lang.startsWith("en"))
+         || null;
+  }
+  if ("speechSynthesis" in window) {
+    pickVoice();
+    speechSynthesis.onvoiceschanged = pickVoice;
+  }
 
   document.getElementById("sound").addEventListener("click", () => {
     soundOn = true;
@@ -116,11 +130,14 @@
 
   function speak(o) {
     if (!soundOn || !("speechSynthesis" in window)) return;
-    const text = "New order. Table " + (o.table || "unknown") + ". " +
-                 o.items + ". Total " + o.total + " rupees.";
+    const items = o.items.replace(/ x /g, " ");
+    const text = "New order from table " + (o.table || "unknown") + ". " +
+                 items + ". Total " + o.total + " rupees.";
     const u = new SpeechSynthesisUtterance(text);
     u.lang = "en-IN";
-    u.rate = 0.95;
+    u.voice = voice;
+    u.rate = 0.8;
+    u.pitch = 1;
     speechSynthesis.speak(u);
   }
 
@@ -129,7 +146,7 @@
     list.innerHTML = "";
 
     if (!orders.length) {
-      list.innerHTML = '<p class="empty">Abhi tak koi order nahi aaya.</p>';
+      list.innerHTML = '<p class="empty">No orders yet.</p>';
     }
 
     orders.forEach(o => {
@@ -162,17 +179,30 @@
     document.getElementById("sum").textContent = "₹" + today.reduce((s, o) => s + o.total, 0);
   }
 
+  // Password ek baar poochha jata hai (is browser tab mein yaad rehta hai)
+  let pass = null;
+  function askPass() {
+    pass = sessionStorage.getItem("ordersPass") || prompt("Enter dashboard password:");
+    if (pass) sessionStorage.setItem("ordersPass", pass);
+  }
+
   async function load() {
     const status = document.getElementById("status");
-    if (!ORDERS_CSV_URL || ORDERS_CSV_URL.startsWith("PASTE_")) {
-      status.textContent = "Link set nahi hai";
+    if (!pass) {
+      status.textContent = "No password entered - refresh the page";
       return;
     }
     try {
-      const sep = ORDERS_CSV_URL.includes("?") ? "&" : "?";
-      const res = await fetch(ORDERS_CSV_URL + sep + "t=" + Date.now());
+      const res = await fetch(SCRIPT_URL + "?key=" + encodeURIComponent(pass) + "&t=" + Date.now());
+      const text = await res.text();
+      if (text.trim() === "denied") {
+        pass = null;
+        sessionStorage.removeItem("ordersPass");
+        status.textContent = "Wrong password - refresh and try again";
+        return;
+      }
       if (!res.ok) throw new Error("bad response");
-      const orders = toOrders(parseCSV(await res.text())).reverse(); // newest first
+      const orders = toOrders(parseCSV(text)).reverse(); // newest first
 
       const keys = new Set(orders.map(o => o.key));
       const newOnes = seen === null ? [] : orders.filter(o => !seen.has(o.key));
@@ -186,6 +216,7 @@
     }
   }
 
+  askPass();
   load();
   setInterval(load, POLL_MS);
 </script>
