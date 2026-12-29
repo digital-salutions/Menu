@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Orders Dashboard</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: #f1f5f9; color: #0f172a; }
+  header {
+    background: linear-gradient(135deg, #60a5fa, #1e3a8a); color: #fff;
+    padding: 16px; display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap;
+  }
+  h1 { font-size: 20px; margin: 0; }
+  button {
+    background: #fff; color: #1e3a8a; border: 0; border-radius: 10px;
+    padding: 10px 16px; font-weight: 700; font-size: 15px; cursor: pointer;
+  }
+  .stats { display: flex; gap: 10px; padding: 12px 16px; flex-wrap: wrap; }
+  .stat { background: #fff; border-radius: 14px; padding: 12px 16px; box-shadow: 0 2px 6px rgba(0,0,0,0.08); flex: 1; min-width: 120px; font-size: 14px; color: #475569; }
+  .stat b { display: block; font-size: 22px; color: #0f172a; margin-top: 4px; }
+  .order {
+    background: #fff; margin: 10px 16px; border-radius: 14px; padding: 14px;
+    box-shadow: 0 2px 6px rgba(0,0,0,0.08); border-left: 6px solid #e11d48;
+  }
+  .order.new { border-left-color: #16a34a; background: #ecfdf5; }
+  .top { display: flex; justify-content: space-between; align-items: center; font-weight: 700; font-size: 17px; }
+  .time { font-size: 13px; color: #64748b; font-weight: 400; }
+  .items { margin: 8px 0; color: #334155; font-size: 15px; }
+  .total { font-size: 18px; font-weight: 800; color: #be123c; }
+  .empty { text-align: center; color: #64748b; margin: 40px 16px; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Orders Dashboard · ryz</h1>
+  <button id="sound">🔊 Turn Sound ON</button>
+</header>
+
+<div class="stats">
+  <div class="stat">Today's orders<b id="count">0</b></div>
+  <div class="stat">Today's sales<b id="sum">₹0</b></div>
+  <div class="stat">Status<b id="status" style="font-size:15px">Loading...</b></div>
+</div>
+
+<div id="list"></div>
+
+<script>
+  // ===== SETTINGS =====
+  // Orders sheet ka "Publish to web" CSV link (Orders tab, format CSV)
+  const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbyxbUR2ac3g_lYda3VoHJEqn3LXQzagJKRRv3Oy2U28HOPAAht9CIh0gM0GDQQTeRog/exec";
+  const POLL_MS = 8000; // har 8 second mein naye orders check karta hai
+  // ====================
+
+  let seen = null;     // pehle se dikhe orders ki keys
+  let soundOn = false;
+
+  // Indian English voice dhoondhta hai (phone mein jo available ho)
+  let voice = null;
+  function pickVoice() {
+    const v = speechSynthesis.getVoices();
+    voice = v.find(x => x.lang === "en-IN")
+         || v.find(x => /india/i.test(x.name))
+         || v.find(x => x.lang.startsWith("en"))
+         || null;
+  }
+  if ("speechSynthesis" in window) {
+    pickVoice();
+    speechSynthesis.onvoiceschanged = pickVoice;
+  }
+
+  document.getElementById("sound").addEventListener("click", () => {
+    soundOn = true;
+    document.getElementById("sound").textContent = "🔊 Sound ON ✓";
+    if ("speechSynthesis" in window) {
+      speechSynthesis.speak(new SpeechSynthesisUtterance("Sound on"));
+    }
+  });
+
+  // Simple CSV parser (quoted fields handle karta hai)
+  function parseCSV(text) {
+    const rows = [];
+    let row = [], field = "", inQuotes = false;
+    for (let i = 0; i < text.length; i++) {
+      const c = text[i];
+      if (inQuotes) {
+        if (c === '"') {
+          if (text[i + 1] === '"') { field += '"'; i++; }
+          else inQuotes = false;
+        } else field += c;
+      } else if (c === '"') inQuotes = true;
+      else if (c === ",") { row.push(field); field = ""; }
+      else if (c === "\n") { row.push(field); rows.push(row); row = []; field = ""; }
+      else if (c !== "\r") field += c;
+    }
+    if (field || row.length) { row.push(field); rows.push(row); }
+    return rows;
+  }
+
+  function toOrders(rows) {
+    if (!rows.length) return [];
+    const h = rows[0].map(x => x.trim().toLowerCase());
+    const c = {
+      time: h.indexOf("timestamp"),
+      table: h.indexOf("table"),
+      items: h.indexOf("items"),
+      total: h.indexOf("total")
+    };
+    const get = (r, i) => (i < 0 ? "" : (r[i] || "").trim());
+    return rows.slice(1)
+      .filter(r => get(r, c.items) !== "")
+      .map(r => {
+        const o = {
+          time: get(r, c.time),
+          table: get(r, c.table),
+          items: get(r, c.items),
+          total: Number(get(r, c.total)) || 0
+        };
+        o.key = o.time + "|" + o.table + "|" + o.items + "|" + o.total;
+        return o;
+      });
+  }
+
+  function isToday(timeStr) {
+    const d = new Date(timeStr);
+    if (isNaN(d)) return true; // time samajh na aaye to count kar lo
+    return d.toDateString() === new Date().toDateString();
+  }
+
+  function speak(o) {
+    if (!soundOn || !("speechSynthesis" in window)) return;
+    const items = o.items.replace(/ x /g, " ");
+    const text = "New order from table " + (o.table || "unknown") + ". " +
+                 items + ". Total " + o.total + " rupees.";
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = "en-IN";
+    u.voice = voice;
+    u.rate = 0.8;
+    u.pitch = 1;
+    speechSynthesis.speak(u);
+  }
+
+  function render(orders, newKeys) {
+    const list = document.getElementById("list");
+    list.innerHTML = "";
+
+    if (!orders.length) {
+      list.innerHTML = '<p class="empty">No orders yet.</p>';
+    }
+
+    orders.forEach(o => {
+      const card = document.createElement("div");
+      card.className = "order" + (newKeys.has(o.key) ? " new" : "");
+
+      const top = document.createElement("div");
+      top.className = "top";
+      const left = document.createElement("span");
+      left.textContent = "Table " + (o.table || "?");
+      const right = document.createElement("span");
+      right.className = "time";
+      right.textContent = o.time;
+      top.append(left, right);
+
+      const items = document.createElement("div");
+      items.className = "items";
+      items.textContent = o.items;
+
+      const total = document.createElement("div");
+      total.className = "total";
+      total.textContent = "₹" + o.total;
+
+      card.append(top, items, total);
+      list.appendChild(card);
+    });
+
+    const today = orders.filter(o => isToday(o.time));
+    document.getElementById("count").textContent = today.length;
+    document.getElementById("sum").textContent = "₹" + today.reduce((s, o) => s + o.total, 0);
+  }
+
+  // Password ek baar poochha jata hai (is browser tab mein yaad rehta hai)
+  let pass = null;
+  function askPass() {
+    pass = sessionStorage.getItem("ordersPass") || prompt("Enter dashboard password:");
+    if (pass) sessionStorage.setItem("ordersPass", pass);
+  }
+
+  async function load() {
+    const status = document.getElementById("status");
+    if (!pass) {
+      status.textContent = "No password entered - refresh the page";
+      return;
+    }
+    try {
+      const res = await fetch(SCRIPT_URL + "?key=" + encodeURIComponent(pass) + "&t=" + Date.now());
+      const text = await res.text();
+      if (text.trim() === "denied") {
+        pass = null;
+        sessionStorage.removeItem("ordersPass");
+        status.textContent = "Wrong password - refresh and try again";
+        return;
+      }
+      if (!res.ok) throw new Error("bad response");
+      const orders = toOrders(parseCSV(text)).reverse(); // newest first
+
+      const keys = new Set(orders.map(o => o.key));
+      const newOnes = seen === null ? [] : orders.filter(o => !seen.has(o.key));
+      seen = keys;
+
+      render(orders, new Set(newOnes.map(o => o.key)));
+      newOnes.slice().reverse().forEach(speak); // purane se naye ki taraf bolega
+      status.textContent = "Live";
+    } catch (e) {
+      status.textContent = "Connection error, retry...";
+    }
+  }
+
+  askPass();
+  load();
+  setInterval(load, POLL_MS);
+</script>
+</body>
+</html>
