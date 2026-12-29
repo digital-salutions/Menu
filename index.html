@@ -170,6 +170,7 @@
     whatsappButtonColor: "#25d366",
     // Google Sheet ka "Publish to web" CSV link (format: CSV). Abhi placeholder hai,
     // isliye demo menu dikhega.
+    orderLogUrl: "https://script.google.com/macros/s/AKfycbyxbUR2ac3g_lYda3VoHJEqn3LXQzagJKRRv3Oy2U28HOPAAht9CIh0gM0GDQQTeRog/exec",// Apps Script web app URL (order ko Orders sheet mein save karta hai, khali hai to skip)
     sheetCsvUrl: "https://docs.google.com/spreadsheets/d/e/2PACX-1vQepeEDa7d_h6PTEYnzPoOKGcN4b1Q8kJT1o5C5K79UB-Rq8iGh9eXf5Qcc05px0Z1mAjexeONe0C3o/pub?output=csv"
   };
   // =======================================================================
@@ -424,6 +425,18 @@
       "",
       "*Total: " + fmt(total) + "*"
     ].join("\n");
+    // Order ko dashboard ke liye sheet mein save karo (background mein, WhatsApp ke saath)
+    if (SETTINGS.orderLogUrl) {
+      fetch(SETTINGS.orderLogUrl, {
+        method: "POST",
+        mode: "no-cors",
+        body: JSON.stringify({
+          table: table,
+          items: lines.map(m => cart[m.id] + " x " + m.name).join(", "),
+          total: total
+        })
+      }).catch(() => {});
+    }
     window.open("https://wa.me/" + SETTINGS.whatsappNumber + "?text=" + encodeURIComponent(message), "_blank");
   }
 
